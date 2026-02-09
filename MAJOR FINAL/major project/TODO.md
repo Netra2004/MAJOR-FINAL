@@ -1,0 +1,2 @@
+- [x] Update predict_pil_image function in app.py to select the emotion with the highest probability from all classes (fearful, happy, sad) instead of only comparing sad and fearful.
+- [x] Test the prediction API with images from sad, fearful, and happy classes to ensure all emotions are predicted correctly.

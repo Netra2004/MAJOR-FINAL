@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Human Trafficking Info</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+    <!-- Styling moved to theme.css -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="app-layout">
+    <aside class="sidebar" role="navigation" aria-label="Main navigation">
+        <div class="brand" aria-label="Info Page Brand">Human Trafficking Info</div>
+        <nav>
+            <a href="/" >Home</a>
+            <a href="/live">Live</a>
+            <a href="/info" class="active-link">Info</a>
+        </nav>
+    </aside>
+    <main class="main-content" role="main" aria-label="Human trafficking information content">
+        <!-- Combined charts shown side-by-side below -->
+        
+        <section class="section" aria-labelledby="registered-cases-and-victims-title">
+            <h2 id="registered-cases-and-victims-title">Registered Cases & Victim Demographics</h2>
+            <div class="charts-grid">
+                <div class="chart-container chart-large">
+                    <canvas id="casesChart" width="800" height="420"></canvas>
+                </div>
+                <div class="chart-container chart-small centered-chart">
+                    <canvas id="victimChart" width="360" height="360"></canvas>
+                </div>
+            </div>
+        </section>
+        <!-- Old victim section removed; charts are combined above -->
+        <!-- Additional charts can be added here as needed -->
+        <section class="section">
+            <div class="content-grid">
+                <div class="about-wrapper">
+                    <h2 id="about-ht-title">About Human Trafficking</h2>
+                    <div class="about-text">
+                        <p>
+                            Human trafficking is an illegal and deeply exploitative crime where individuals are trapped through force, fraud, or coercion for labor, sexual exploitation, or other abuses. It affects people of all ages, especially women and children, who are often targeted due to vulnerability, poverty, or false promises of jobs and education.
+                        </p>
+                        <p>
+                            Trafficking networks operate secretly, making it difficult to detect, and victims often cannot seek help due to fear, manipulation, or threats. The rising number of registered cases each year highlights the urgent need for awareness, stronger laws, and community vigilance.
+                        </p>
+                        <p>
+                            Stopping trafficking requires collective action — reporting suspicious activity, protecting vulnerable groups, and supporting survivors with rehabilitation and access to justice.
+                        </p>
+                    </div>
+                </div>
+                <aside class="metrics-vertical">
+                    {% for m in global_metrics[:3] %}
+                    <div class="metric-card">
+                        <div class="value">{{ m.value if m.value else '—' }}</div>
+                        <div class="label">{{ m.label }}</div>
+                    </div>
+                    {% endfor %}
+                </aside>
+            </div>
+        </section>
+
+    </main>
+    </div>
+
+    <script>
+        const chartsData = {{ charts_data|tojson }};
+
+        const casesCtx = document.getElementById('casesChart').getContext('2d');
+        const victimCtx = document.getElementById('victimChart').getContext('2d');
+
+        const casesChart = new Chart(casesCtx, {
+            type: 'line',
+            data: {
+                labels: chartsData.victims_detected_trend.labels,
+                datasets: [{
+                    label: 'Registered Cases',
+                    data: chartsData.victims_detected_trend.values,
+                    fill: true,
+                    borderColor: 'rgba(16, 163, 127, 1)',
+                    backgroundColor: 'rgba(16, 163, 127, 0.2)',
+                    tension: 0.3,
+                    pointRadius: 5,
+                    pointHoverRadius: 7
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            callback: function(value) {
+                                return value.toLocaleString();
+                            }
+                        }
+                    }
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return context.parsed.y.toLocaleString();
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        const victimChart = new Chart(victimCtx, {
+            type: 'pie',
+            data: {
+                labels: chartsData.age_distribution.labels,
+                datasets: [{
+                    label: 'Victim Demographics',
+                    data: chartsData.age_distribution.values,
+                    backgroundColor: [
+                        'rgba(16, 163, 127, 0.7)',
+                        'rgba(100, 100, 100, 0.7)'
+                    ],
+                    borderColor: [
+                        'rgba(16, 163, 127, 1)',
+                        'rgba(100, 100, 100, 1)'
+                    ],
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom' },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                const label = context.label || '';
+                                const value = context.parsed || 0;
+                                return label + ': ' + value + '%';
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image Classification App</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+    <!-- Styling moved to shared theme.css -->
+</head>
+<body>
+    <div class="app-layout">
+    <aside class="sidebar" role="navigation" aria-label="Main navigation">
+        <div class="brand" aria-label="Image Classification brand">Emotion Detector</div>
+        <nav>
+            <a href="/" class="active-link">Home</a>
+            <a href="/info">Info</a>
+            <a href="/live">Live</a>
+        </nav>
+    </aside>
+    <div class="container">
+        <h1>Image Classification App</h1>
+        <div class="upload-section">
+            <form id="uploadForm" enctype="multipart/form-data">
+                <div class="file-input-wrapper">
+                    <input type="file" id="imageInput" name="image" accept="image/*" required>
+                    <label for="imageInput" class="file-input-label">Choose Image</label>
+                </div>
+                <br><br>
+                <button type="submit">Classify Image</button>
+            </form>
+            <br>
+            <a href="/live"><button type="button">Live Webcam Detection</button></a>
+        </div>
+        <div id="result" class="result"></div>
+        <img id="imagePreview" class="image-preview" alt="Preview" />
+    </div>
+    </div>
+
+    <script>
+        document.getElementById('imageInput').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+                if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = document.getElementById('imagePreview');
+                    img.src = e.target.result;
+                    img.classList.remove('hidden');
+                    img.classList.add('visible');
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        document.getElementById('uploadForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const formData = new FormData(this);
+            const resultDiv = document.getElementById('result');
+
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                    if (response.ok) {
+                    resultDiv.className = 'result success';
+                    const topEmotion = data.label.charAt(0).toUpperCase() + data.label.slice(1);
+                    const confidence = (data.confidence * 100).toFixed(2);
+                    let html = `<strong>Prediction:</strong><br>`;
+                    html += `
+                    <div class="emotion-bar">
+                        <div class="emotion-label">${topEmotion}:</div>
+                        <div class="bar-container">
+                            <div class="bar"></div>
+                        </div>
+                        <div class="percentage">${confidence}%</div>
+                    </div>
+                    `;
+                    if (data.message) {
+                        html += `<div class="action-message">${data.message}</div>`;
+                    }
+                    resultDiv.innerHTML = html;
+                    // Animate result panel
+                    resultDiv.classList.remove('animate');
+                    void resultDiv.offsetWidth;
+                    resultDiv.classList.add('animate');
+                    // after inserting HTML, animate the bar width using JS
+                    const bar = resultDiv.querySelector('.bar');
+                    if (bar) {
+                        bar.style.width = `${confidence}%`;
+                        bar.setAttribute('aria-valuenow', confidence);
+                    }
+                } else {
+                    resultDiv.className = 'result error';
+                    resultDiv.textContent = data.error || 'An error occurred';
+                }
+                resultDiv.classList.remove('hidden'); resultDiv.classList.add('visible');
+            } catch (error) {
+                resultDiv.className = 'result error';
+                resultDiv.textContent = 'Network error. Please try again.';
+                resultDiv.classList.remove('hidden'); resultDiv.classList.add('visible');
+            }
+        });
+    </script>
+</body>
+</html>

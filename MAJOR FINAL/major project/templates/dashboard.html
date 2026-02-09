@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Emotion Detection Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+    <!-- Styling moved to theme.css -->
+    <!-- Chart.js CDN for charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="container app-layout">
+        <!-- Sidebar -->
+        <aside class="sidebar" role="navigation" aria-label="Main navigation">
+            <div class="brand" aria-label="Emotion Detector brand">Emotion Detector</div>
+            <nav>
+        <a href="/" tabindex="0" aria-current="page" id="home-link">Home</a>
+        <a href="/info" tabindex="0" id="info-link">Info</a>
+        <a href="/live" tabindex="0" id="live-link">Live</a>
+
+                <!-- Future nav items can go here -->
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content" role="main">
+            <div id="home-sections">
+            <!-- Image Classification Section -->
+            <section class="section" aria-labelledby="img-classify-title" id="image-classification-section">
+                <h2 id="img-classify-title">Image Classification App</h2>
+                <div class="file-input-group">
+                    <label class="file-label" id="file-label" for="imageInput">No file chosen</label>
+                    <input type="file" accept="image/*" id="imageInput" />
+                    <button id="chooseImageBtn" type="button" aria-controls="imageInput">Choose Image</button>
+                    <button id="classifyImageBtn" type="button" disabled>Classify Image</button>
+                </div>
+                <div id="imageResult" class="result-text" aria-live="polite"></div>
+            </section>
+
+            <!-- Live Webcam Detection Section -->
+            <section class="section" aria-labelledby="webcam-detect-title" id="webcam-detection-section">
+                <h2 id="webcam-detect-title">Live Webcam Detection</h2>
+                <video id="webcam-video" autoplay muted playsinline></video>
+                <div class="webcam-controls">
+                    <button id="toggleWebcamBtn" type="button">Start Webcam</button>
+                    <div id="webcam-status" aria-live="polite">Webcam inactive</div>
+                </div>
+                <div id="webcamResult" class="result-text" aria-live="polite"></div>
+            </section>
+            <!-- Charts & Info (match Info page layout) -->
+            <section class="section" aria-labelledby="registered-cases-and-victims-title">
+                <h2 id="registered-cases-and-victims-title">Registered Cases & Victim Demographics</h2>
+                <div class="charts-grid">
+                    <div class="chart-container chart-large">
+                        <canvas id="casesChart" width="800" height="420"></canvas>
+                    </div>
+                    <div class="chart-container chart-small centered-chart">
+                        <canvas id="victimChart" width="360" height="360"></canvas>
+                    </div>
+                </div>
+            </section>
+            <section class="section">
+                <div class="content-grid">
+                    <div class="about-wrapper">
+                        <h2 id="about-ht-title">About Human Trafficking</h2>
+                        <div class="about-text">
+                            <p>
+                                Human trafficking is illegal and deeply exploitative. Victims can be deceived, coerced, or forced into labor or sexual exploitation. Awareness and coordinated action are essential.
+                            </p>
+                        </div>
+                    </div>
+                    <aside class="metrics-vertical">
+                    {% for m in global_metrics[:3] %}
+                        <div class="metric-card">
+                            <div class="value">{{ m.value if m.value else '—' }}</div>
+                            <div class="label">{{ m.label }}</div>
+                        </div>
+                    {% endfor %}
+                    </aside>
+                </div>
+            </section>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // Elements for Image Classification
+        const imageInput = document.getElementById('imageInput');
+        const fileLabel = document.getElementById('file-label');
+
+        // Initialize charts on Info section using Chart.js and backend data
+        const chartsData = {{ charts_data|tojson }};
+        const casesCtx = document.getElementById('casesChart').getContext('2d');
+        const victimCtx = document.getElementById('victimChart').getContext('2d');
+
+        // Registered Cases Over Last 6 Months - Line chart
+        const casesChart = new Chart(casesCtx, {
+            type: 'line',
+            data: {
+                labels: chartsData.victims_detected_trend.labels,
+                datasets: [{
+                    label: 'Registered Cases',
+                    data: chartsData.victims_detected_trend.values,
+                    fill: true,
+                    borderColor: 'rgba(16, 163, 127, 1)',
+                    backgroundColor: 'rgba(16, 163, 127, 0.2)',
+                    tension: 0.3,
+                    pointRadius: 5,
+                    pointHoverRadius: 7
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            callback: function(value) {
+                                return value.toLocaleString();
+                            }
+                        }
+                    }
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return context.parsed.y.toLocaleString();
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        // Victim Demographics (by Gender & Age) - Pie chart
+        const victimChart = new Chart(victimCtx, {
+            type: 'pie',
+            data: {
+                labels: chartsData.age_distribution.labels,
+                datasets: [{
+                    label: 'Victim Demographics',
+                    data: chartsData.age_distribution.values,
+                    backgroundColor: [
+                        'rgba(16, 163, 127, 0.7)',
+                        'rgba(100, 100, 100, 0.7)'
+                    ],
+                    borderColor: [
+                        'rgba(16, 163, 127, 1)',
+                        'rgba(100, 100, 100, 1)'
+                    ],
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { position: 'bottom' },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                const label = context.label || '';
+                                const value = context.parsed || 0;
+                                return label + ': ' + value + '%';
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        // Sidebar toggle for Home and Info links (existing code)
+        const homeLink = document.getElementById('home-link');
+        const infoLink = document.getElementById('info-link');
+
+        const homeSections = document.getElementById('home-sections');
+
+        function showHome() {
+            homeSections.classList.add('visible');
+            homeLink.classList.add('active-link');
+            infoLink.classList.remove('active-link');
+        }
+
+        homeLink.addEventListener('click', (e) => {
+            e.preventDefault();
+            showHome();
+        });
+
+        // Initialize showing Home content by default
+        showHome();
+        const chooseImageBtn = document.getElementById('chooseImageBtn');
+        const classifyImageBtn = document.getElementById('classifyImageBtn');
+        const imageResult = document.getElementById('imageResult');
+
+        // Elements for Webcam
+        const webcamVideo = document.getElementById('webcam-video');
+        const toggleWebcamBtn = document.getElementById('toggleWebcamBtn');
+        const webcamStatus = document.getElementById('webcam-status');
+        const webcamResult = document.getElementById('webcamResult');
+
+        // Update file label on file selection
+        chooseImageBtn.addEventListener('click', () => imageInput.click());
+
+        imageInput.addEventListener('change', () => {
+            if (imageInput.files.length > 0) {
+                fileLabel.textContent = imageInput.files[0].name;
+                classifyImageBtn.disabled = false;
+                imageResult.textContent = "";
+            } else {
+                fileLabel.textContent = "No file chosen";
+                classifyImageBtn.disabled = true;
+                imageResult.textContent = "";
+            }
+        });
+
+        // Classify the uploaded image
+        classifyImageBtn.addEventListener('click', async () => {
+            if (!imageInput.files.length) return;
+
+            const file = imageInput.files[0];
+            const formData = new FormData();
+            formData.append('image', file);
+
+            classifyImageBtn.disabled = true;
+            imageResult.textContent = "Classifying...";
+            try {
+                const response = await fetch('/predict_api', {
+                    method: 'POST',
+                    body: formData
+                });
+                if (!response.ok) {
+                    throw new Error("Failed to classify image");
+                }
+                const result = await response.json();
+                imageResult.textContent = `Detected emotion: ${result.label} (Confidence: ${(result.confidence * 100).toFixed(2)}%)`;
+            } catch (error) {
+                imageResult.textContent = "Error: " + error.message;
+            } finally {
+                classifyImageBtn.disabled = false;
+            }
+        });
+
+        // Webcam stream and prediction variables
+        let stream = null;
+        let captureInterval = null;
+
+        // Capture frame and send to backend for prediction
+        async function predictFrame() {
+            if (!webcamVideo.videoWidth || !webcamVideo.videoHeight) {
+                return;
+            }
+
+            const canvas = document.createElement('canvas');
+            canvas.width = webcamVideo.videoWidth;
+            canvas.height = webcamVideo.videoHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(webcamVideo, 0, 0, canvas.width, canvas.height);
+
+            // Get base64 encoded image
+            const imgBase64 = canvas.toDataURL('image/jpeg');
+
+            try {
+                const response = await fetch('/predict_frame', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image: imgBase64 })
+                });
+
+                if (!response.ok) {
+                    throw new Error("Prediction error");
+                }
+                const data = await response.json();
+                if (data.label) {
+                    webcamResult.textContent = `Detected emotion: ${data.label} (Confidence: ${(data.confidence * 100).toFixed(2)}%)`;
+                } else {
+                    webcamResult.textContent = "No prediction";
+                }
+            } catch (error) {
+                webcamResult.textContent = "Error: " + error.message;
+            }
+        }
+
+        // Start webcam and prediction loop
+        async function startWebcam() {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                webcamVideo.srcObject = stream;
+                webcamStatus.textContent = "Webcam active";
+                toggleWebcamBtn.textContent = "Stop Webcam";
+
+                // Run prediction every 2 seconds (adjust as needed)
+                captureInterval = setInterval(predictFrame, 2000);
+            } catch (err) {
+                webcamStatus.textContent = "Error accessing webcam";
+                webcamResult.textContent = err.message;
+            }
+        }
+
+        // Stop webcam and prediction
+        function stopWebcam() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+            }
+            webcamVideo.srcObject = null;
+            webcamStatus.textContent = "Webcam inactive";
+            webcamResult.textContent = "";
+            toggleWebcamBtn.textContent = "Start Webcam";
+
+            if (captureInterval) {
+                clearInterval(captureInterval);
+                captureInterval = null;
+            }
+        }
+
+        // Toggle webcam start/stop
+        toggleWebcamBtn.addEventListener('click', () => {
+            if (stream) {
+                stopWebcam();
+            } else {
+                startWebcam();
+            }
+        });
+
+        // Sidebar toggle for Home and Info links
+    </script>
+</body>
+</html>

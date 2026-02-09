@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Live Emotion Detection</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+    <!-- Styling moved to theme.css -->
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎥 Live Emotion Detection</h1>
+            <p class="subtitle">Real-time facial emotion recognition</p>
+        </div>
+        <div class="video-wrapper">
+            <video id="video" autoplay playsinline muted class="video-border"></video>
+        </div>
+        <canvas id="canvas" style="display:none;"></canvas>
+        <div id="result">
+            <p class="loading">Initializing camera...</p>
+        </div>
+    </div>
+
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const resultDiv = document.getElementById('result');
+        const faceOverlay = document.getElementById('faceOverlay');
+        const faceBox = document.getElementById('faceBox');
+        let faceDetector = null;
+        let lastDetectedBox = null; // holds latest detection bbox in video natural pixels
+        let isDetecting = false; // flag to prevent overlapping detections
+
+        try {
+            if ('FaceDetector' in window) {
+                faceDetector = new FaceDetector({ fastMode: true, maxDetectedFaces: 1 });
+            }
+        } catch (e) {
+            console.warn('FaceDetector not available', e);
+            faceDetector = null;
+        }
+
+        async function startCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                video.srcObject = stream;
+                video.onloadedmetadata = () => {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    resultDiv.innerHTML = '<p class="loading">Camera ready. Detecting emotions...</p>';
+                    detectEmotion(); // Start detection loop
+                };
+            } catch (err) {
+                console.error('Error accessing camera:', err);
+                resultDiv.innerHTML = '<p class="error-text">Camera access denied or unavailable. Please allow camera access and refresh the page.</p>';
+            }
+        }
+
+        async function updateFaceOverlay() {
+            // If browser supports FaceDetector, use it. Otherwise show a centered fallback box.
+            if (!video || !faceOverlay) return;
+            if (!faceDetector) {
+                const vnw = video.videoWidth;
+                const vnh = video.videoHeight;
+                const w = Math.floor(vnw * 0.5);
+                const h = Math.floor(vnh * 0.6);
+                const x = Math.floor((vnw - w) / 2);
+                const y = Math.floor((vnh - h) / 2);
+                lastDetectedBox = { x, y, width: w, height: h };
+                const vw = video.clientWidth, vh = video.clientHeight;
+                const scaleX = vw / vnw, scaleY = vh / vnh;
+                faceBox.style.left = Math.floor(x * scaleX) + 'px';
+                faceBox.style.top = Math.floor(y * scaleY) + 'px';
+                faceBox.style.width = Math.floor(w * scaleX) + 'px';
+                faceBox.style.height = Math.floor(h * scaleY) + 'px';
+                faceBox.classList.remove('hidden');
+                return;
+            }
+            try {
+                const faces = await faceDetector.detect(video);
+                if (faces && faces.length > 0) {
+                    const b = faces[0].boundingBox;
+                    lastDetectedBox = { x: b.x, y: b.y, width: b.width, height: b.height };
+                    const vw = video.clientWidth, vh = video.clientHeight;
+                    const scaleX = vw / video.videoWidth;
+                    const scaleY = vh / video.videoHeight;
+                    const left = Math.floor(b.x * scaleX);
+                    const top = Math.floor(b.y * scaleY);
+                    const width = Math.floor(b.width * scaleX);
+                    const height = Math.floor(b.height * scaleY);
+                    faceBox.style.left = left + 'px';
+                    faceBox.style.top = top + 'px';
+                    faceBox.style.width = width + 'px';
+                    faceBox.style.height = height + 'px';
+                    faceBox.classList.remove('hidden');
+                } else {
+                    faceBox.classList.add('hidden');
+                    lastDetectedBox = null;
+                }
+            } catch (err) {
+                console.error('face detection error', err);
+            }
+        }
+
+        function detectEmotion() {
+            if (isDetecting) return; // Prevent overlapping detections
+            isDetecting = true;
+
+            try {
+                // Always capture the full frame and send the whole frame to the model
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                const imageData = canvas.toDataURL('image/jpeg', 0.8);
+
+                fetch('/predict_frame', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image: imageData })
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.error) {
+                        resultDiv.className = 'emotion-card';
+                        resultDiv.innerHTML = `<p class="error-text">${data.error}</p>`;
+                        resultDiv.classList.remove('hidden');
+                        resultDiv.classList.add('visible');
+                        return;
+                    }
+
+                    const emotion = data.label.charAt(0).toUpperCase() + data.label.slice(1);
+                    const confidence = (data.confidence * 100).toFixed(1);
+                    const emotionClass = `emotion-${data.label.toLowerCase()}`;
+                        resultDiv.className = `emotion-card ${emotionClass}`;
+                        let messageHtml = '';
+                        if (data.message) {
+                            messageHtml = `<div class="action-message">${data.message}</div>`;
+                        }
+                        resultDiv.innerHTML = `
+                            <div class="emotion-emoji">${getEmojiForEmotion(emotion)}</div>
+                            <div class="emotion-text">${emotion}</div>
+                            <div class="confidence-wrap">
+                                <div class="confidence-bar"><div class="confidence-fill"></div></div>
+                                <div class="confidence-label">${confidence}% Confidence</div>
+                            </div>
+                            ${messageHtml}
+                        `;
+                        // Animate bar and card
+                        const fill = resultDiv.querySelector('.confidence-fill');
+                        if (fill) {
+                            // Trigger width change for animation
+                            fill.style.width = `${confidence}%`;
+                        }
+                        // Trigger pop animation
+                        resultDiv.classList.remove('animate');
+                        void resultDiv.offsetWidth;
+                        resultDiv.classList.add('animate');
+                        // Ensure result is visible
+                        resultDiv.classList.remove('hidden');
+                        resultDiv.classList.add('visible');
+                })
+                .catch(err => {
+                    console.error('Prediction error:', err);
+                    resultDiv.className = 'emotion-card';
+                    resultDiv.innerHTML = '<p class="error-text">Error processing frame</p>';
+                    resultDiv.classList.remove('hidden');
+                    resultDiv.classList.add('visible');
+                });
+            } catch (err) {
+                console.error('Frame capture error:', err);
+            } finally {
+                isDetecting = false;
+            }
+
+            // schedule next run
+            setTimeout(detectEmotion, 500);
+        }
+
+        function getEmojiForEmotion(emotion) {
+            const emojis = {
+                'Sad': '😢',
+                'Fearful': '😨',
+                'Happy': '😊',
+                'Neutral': '😐',
+                'Angry': '😠',
+                'Surprised': '😮',
+                'Disgusted': '🤢'
+            };
+            return emojis[emotion] || '😊';
+        }
+
+        // Start camera when page loads
+        window.onload = startCamera;
+    </script>
+</body>
+</html>
